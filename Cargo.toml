@@ -1,0 +1,20 @@
+[package]
+name = "foilwork"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "A local-first, two-layer PCB layout editor"
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
