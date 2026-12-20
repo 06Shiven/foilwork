@@ -24,6 +24,8 @@ enum Command {
         clearance: f64,
     },
     Place {
+        #[serde(default)]
+        bottom: bool,
         kind: String,
         at: Pt,
     },
@@ -93,7 +95,12 @@ impl Editor {
                         b.size = size;
                         b.clearance = clearance
                     }
-                    Command::Place { kind, at } => b.add(&kind, at)?,
+                    Command::Place { kind, at, bottom } => {
+                        b.add(&kind, at)?;
+                        if bottom && package(&kind).unwrap().drill == 0. {
+                            b.parts.last_mut().unwrap().bottom = true;
+                        }
+                    }
                     Command::Edit { index, part } => {
                         *b.parts.get_mut(index).ok_or("Unknown component")? = part
                     }
@@ -302,6 +309,25 @@ mod tests {
         assert_eq!(e.board.parts.len(), 6);
         e.run(Command::Rotate { index: 0 }).unwrap();
         assert!(e.future.is_empty());
+    }
+    #[test]
+    fn surface_lands_connect_only_on_the_mounted_side() {
+        let mut b = Board::empty();
+        b.add("SOIC-8 SMD", [10., 10.]).unwrap();
+        b.parts[0].bottom = true;
+        b.parts[0].turn = 1;
+        let pad = b.parts[0].transform(package("SOIC-8 SMD").unwrap().pads[0]);
+        let net = b.parts[0].nets[0].clone();
+        b.tracks.push(track(pad, [pad[0], pad[1] + 3.], 0, &net));
+        assert_eq!(checks::inspect(&b).airwires.len(), 1);
+        b.tracks[0].layer = 1;
+        assert_eq!(checks::inspect(&b).total, 0);
+        let f = output::exports(&b);
+        assert!(f.contains_key("back.gbp") && !f.contains_key("front.gtp"));
+        assert!(!f["front.gtl"].contains("D01*") && !f["front.gts"].contains("D01*"));
+        assert_eq!(f["back.gbp"].matches("D01*").count(), 8);
+        assert!(!f["plated.drl"].contains("T01"));
+        assert!(f["assembly.csv"].contains("90,Back"));
     }
     #[test]
     fn exports_share_origin() {

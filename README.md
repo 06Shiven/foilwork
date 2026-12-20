@@ -14,10 +14,11 @@ An open-source, offline two-layer PCB layout editor written in Rust and compiled
 ## Features
 
 - Two copper layers, rectangular outline, configurable board size, width, clearance, grid and via dimensions.
+- Eight generic surface-mount footprints include R and C in imperial 0603, 0805 and 1206, SOIC-8 narrow and SOT-23. Select front or back copper before placement. Back-side pin positions mirror in the top view. Route on the pad’s side and use a via to reach the other layer.
 - Ten generic through-hole footprints spanning resistors, capacitors, diodes, LEDs, headers, DIP packages, and a test point. Verify the footprint dimensions against the intended part.
 - Pad-centre snapping, 45° and arbitrary-angle manual routing, plating across layers, track and via selection, movement and deletion.
 - Component references, values, per-pad net assignment, layer visibility, airwires, pan, zoom, fit, measurement, and 64-step undo/redo.
-- Copper edge and inter-net clearance checks, shorts and disconnected copper islands. The geometry model treats traces as capsules and pads and vias as circular lands. A sweep on the X axis narrows candidate pairs.
+- Copper edge and inter-net clearance checks, shorts and disconnected copper islands. The geometry model treats traces as capsules with circular through-hole lands and vias and obround SMD lands. A sweep on the X axis narrows candidate pairs.
 - Versioned JSON project files. Invalid loads and edits leave the current board intact.
 
 ## Export contents
@@ -26,9 +27,10 @@ An open-source, offline two-layer PCB layout editor written in Rust and compiled
 | --- | --- |
 | front.gtl / back.gbl | Front and back copper, metric Gerber |
 | front.gts / back.gbs | Solder-mask openings, 0.05 mm radial expansion including vias |
+| front.gtp / back.gbp | 1:1 paste stencil openings on each side populated with SMD parts |
 | outline.gko | Closed rectangular board profile |
 | plated.drl | Metric Excellon plated drills with explicit decimal coordinates |
-| assembly.csv | Reference, value, footprint, position and rotation |
+| assembly.csv | Reference, value, footprint, position, rotation and mounting side |
 | preview.svg | Scalable assembly preview including reference labels |
 
 The editing origin is the top-left corner. Gerber and drill exports use the bottom-left corner and share the same orientation across layers. CSV positions follow the editor. Reference labels and body outlines appear in the assembly preview. This version does not generate fabrication silkscreen.
@@ -60,7 +62,7 @@ Open the generated `index.html` directly. On systems where Python is installed a
 
 ## Scope and contributions
 
-This early release supports up to 500 components and 5,000 combined tracks and vias per project. Dense boards can slow down whole-board checking and rendering. The present rule set covers copper connectivity and clearance. Schematic capture, SMD packages, arbitrary board outlines, copper pours, differential pairs, drill-spacing rules, manufacturer-specific checks and KiCad interchange are future work. Inspect exports in an independent CAM viewer and verify all fabrication rules before ordering hardware.
+This early release supports up to 500 components and 5,000 combined tracks and vias per project. Dense boards can slow down whole-board checking and rendering. The present rule set covers copper connectivity and clearance. Schematic capture, arbitrary board outlines, copper pours, differential pairs, drill-spacing rules, manufacturer-specific checks and KiCad interchange are future work. Inspect exports in an independent CAM viewer and verify all fabrication rules before ordering hardware.
 
 For a bug report, include your browser, a minimal project file and the action that reproduces it. For a footprint contribution, include dimensioned pad positions, hole sizes and a manufacturer drawing. Run the Rust tests and regenerate the standalone editor when changing the source.
 

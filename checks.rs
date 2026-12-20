@@ -7,6 +7,7 @@ pub struct Copper<'a> {
     pub b: Pt,
     pub diameter: f64,
     pub drill: f64,
+    pub surface_pad: bool,
     pub layers: u8,
     pub net: &'a str,
     pub id: String,
@@ -16,13 +17,24 @@ pub fn copper(b: &Board) -> Vec<Copper<'_>> {
     for p in &b.parts {
         let pkg = package(&p.kind).unwrap();
         for (i, pad) in pkg.pads.iter().enumerate() {
-            let at = p.transform(*pad);
+            let [x, y] = *pad;
+            let [dx, dy] = pkg.land_axis;
+            let surface_pad = pkg.drill == 0.;
             shapes.push(Copper {
-                a: at,
-                b: at,
+                a: p.transform([x - dx, y - dy]),
+                b: p.transform([x + dx, y + dy]),
                 diameter: pkg.diameter,
                 drill: pkg.drill,
-                layers: 3,
+                surface_pad,
+                layers: if surface_pad {
+                    if p.bottom {
+                        2
+                    } else {
+                        1
+                    }
+                } else {
+                    3
+                },
                 net: &p.nets[i],
                 id: format!("{}.{}", p.reference, i + 1),
             });
@@ -34,6 +46,7 @@ pub fn copper(b: &Board) -> Vec<Copper<'_>> {
             b: t.b,
             diameter: t.width,
             drill: 0.,
+            surface_pad: false,
             layers: 1 << t.layer,
             net: &t.net,
             id: format!("Track {}", i + 1),
@@ -45,6 +58,7 @@ pub fn copper(b: &Board) -> Vec<Copper<'_>> {
             b: v.at,
             diameter: v.diameter,
             drill: v.drill,
+            surface_pad: false,
             layers: 3,
             net: &v.net,
             id: format!("Via {}", i + 1),

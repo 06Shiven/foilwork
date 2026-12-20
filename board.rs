@@ -9,6 +9,8 @@ pub struct Part {
     pub value: String,
     pub at: Pt,
     pub turn: u8,
+    #[serde(default)]
+    pub bottom: bool,
     pub nets: Vec<String>,
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -42,8 +44,10 @@ pub struct Package {
     pub body: Pt,
     pub diameter: f64,
     pub drill: f64,
+    // Half-vector of an obround land centerline, in footprint coordinates.
+    pub land_axis: Pt,
 }
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 18] = [
     "Axial R",
     "Radial C",
     "LED 3mm",
@@ -54,8 +58,60 @@ pub const KINDS: [&str; 10] = [
     "DIP-8",
     "DIP-14",
     "Test point",
+    "R 0603 SMD",
+    "C 0603 SMD",
+    "R 0805 SMD",
+    "C 0805 SMD",
+    "R 1206 SMD",
+    "C 1206 SMD",
+    "SOIC-8 SMD",
+    "SOT-23 SMD",
 ];
 pub fn package(kind: &str) -> Option<Package> {
+    if kind.ends_with(" SMD") {
+        let (prefix, body, pads, size) = match kind {
+            "SOIC-8 SMD" => (
+                "U",
+                [3.9, 4.9],
+                (0..8)
+                    .map(|i| {
+                        let row = if i < 4 { i } else { 7 - i };
+                        [if i < 4 { -2.7 } else { 2.7 }, (row as f64 - 1.5) * 1.27]
+                    })
+                    .collect(),
+                [1.5, 0.65],
+            ),
+            "SOT-23 SMD" => (
+                "Q",
+                [1.3, 2.9],
+                vec![[-1., -0.95], [-1., 0.95], [1., 0.]],
+                [1.1, 0.65],
+            ),
+            _ => {
+                let (body, offset, size) = match kind {
+                    "R 0603 SMD" | "C 0603 SMD" => ([1.6, 0.8], 0.85, [0.95, 0.9]),
+                    "R 0805 SMD" | "C 0805 SMD" => ([2., 1.25], 1.05, [1.15, 1.35]),
+                    "R 1206 SMD" | "C 1206 SMD" => ([3.2, 1.6], 1.55, [1.3, 1.75]),
+                    _ => return None,
+                };
+                (
+                    if kind.starts_with('R') { "R" } else { "C" },
+                    body,
+                    vec![[-offset, 0.], [offset, 0.]],
+                    size,
+                )
+            }
+        };
+        let diameter = f64::min(size[0], size[1]);
+        return Some(Package {
+            prefix,
+            pads,
+            body,
+            diameter,
+            drill: 0.,
+            land_axis: [(size[0] - diameter) / 2., (size[1] - diameter) / 2.],
+        });
+    }
     let (prefix, count, pitch, body, diameter, drill) = match kind {
         "Axial R" => ("R", 2, 7.62, [4.5, 1.9], 1.7, 0.8),
         "Radial C" => ("C", 2, 5.0, [3.0, 2.4], 1.7, 0.8),
@@ -89,11 +145,13 @@ pub fn package(kind: &str) -> Option<Package> {
         body,
         diameter,
         drill,
+        land_axis: [0., 0.],
     })
 }
 impl Part {
     pub fn transform(&self, p: Pt) -> Pt {
         let [x, y] = p;
+        let x = if self.bottom { -x } else { x };
         let [u, v] = match self.turn % 4 {
             0 => [x, y],
             1 => [-y, x],
@@ -136,6 +194,7 @@ impl Board {
             value: kind.into(),
             at,
             turn: 0,
+            bottom: false,
             nets,
         });
         Ok(())
@@ -157,6 +216,7 @@ impl Board {
         for p in &self.parts {
             let pkg = package(&p.kind).ok_or("Unknown footprint")?;
             if !point_ok(p.at)
+                || (p.bottom && pkg.drill > 0.)
                 || p.turn > 3
                 || !label_ok(&p.reference)
                 || !refs.insert(&p.reference)

@@ -35,13 +35,15 @@ function render(){
   library();inspect();layers();
 }
 function layers(){
-  for(const [i,id] of ["front","back"].entries())$("board").querySelector(".layer"+i).style.display=$(id).checked?"":"none";
+  for(const [i,id] of ["front","back"].entries()){
+    for(const item of $("board").querySelectorAll(".layer"+i)) item.style.display=$(id).checked?"":"none";
+  }
   $("airwires").style.display=$("air").checked?"":"none";
 }
 function library(){
   $("library").replaceChildren(...state.kinds.filter(k=>k.toLowerCase().includes($("filter").value.toLowerCase())).map(k=>{
     const el=document.createElement("button");el.textContent=k;el.classList.toggle("active",mode==="place"&&kind===k);
-    el.onclick=()=>{kind=k;setMode("place")};return el;
+    el.onclick=()=>{kind=k;setMode("place");if(k.endsWith(" SMD"))status("Click to place "+k+" on "+$("layer").selectedOptions[0].text)};return el;
   }));
 }
 const hints={select:"Select an object · drag to move · middle-drag to pan",route:"Click a pad to start · click bends or a destination · Esc finishes",via:"Click to place a plated via on the active net",measure:"Click two points to measure their distance",place:"Click to place the selected footprint"};
@@ -81,9 +83,11 @@ $("canvas").onpointerdown=e=>{
   if(mode==="select"){
     selected=e.target.closest("[data-id]")?.dataset.id||"";inspect();
     if(selected){drag={id:selected,start:world(e)};$("canvas").setPointerCapture(e.pointerId)}
-  }else if(mode==="place"){apply({op:"place",kind,at:p})}
+  }else if(mode==="place"){apply({op:"place",kind,at:p,bottom:$("layer").value==="1"})}
   else if(mode==="via"){apply({op:"via",via:{at:p,net:$("net").value,diameter:+$("dia").value,drill:+$("drill").value}})}
   else if(mode==="route"){
+    const side=e.target.closest("[data-layer]")?.dataset.layer;
+    if(side!==undefined && side!==$("layer").value){status("Switch to the pad’s copper layer to route here");return}
     if(!anchor){if(net)$("net").value=net;anchor=p;status("Routing "+$("net").value+" · choose the next point")}
     else if(net&&net!==$("net").value)status("Destination belongs to "+net+" · change the pad net in the inspector");
     else if(apply({op:"route",a:anchor,b:p,width:+$("trace").value,layer:+$("layer").value,net:$("net").value,bend:$("bend").checked})){anchor=net?null:p;guide([])}
@@ -111,6 +115,7 @@ function download(name,data,type){
   const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function dialog(title,body){$("dialogTitle").textContent=title;$("dialogBody").replaceChildren(body);$("dialog").showModal()}
+$("layer").onchange=()=>{if(mode==="route")setMode("route");if(mode==="place"&&kind.endsWith(" SMD"))status("Click to place "+kind+" on "+$("layer").selectedOptions[0].text)};
 function historyOp(op){selected="";anchor=null;guide([]);apply({op})}
 function replaceBoard(op,board){selected="";if(apply({op,board})){fit();setMode("select")}}
 $("file").onchange=async e=>{const file=e.target.files[0];try{if(file){if(file.size>2000000)throw Error("Project exceeds 2 MB");replaceBoard("load",JSON.parse(await file.text()))}}catch(error){status(error.message)}e.target.value=""};
